@@ -219,7 +219,7 @@ connection.onCompletion(
 			{
 				label: 'TypeScript',
 				kind: CompletionItemKind.Text,
-				data: 1
+				data: 1,
 			},
 			{
 				label: 'JavaScript',
@@ -235,11 +235,20 @@ connection.onCompletion(
 connection.onCompletionResolve(
 	(item: CompletionItem): CompletionItem => {
 		if (item.data === 1) {
-			item.detail = 'TypeScript details';
-			item.documentation = 'TypeScript documentation';
+			// Nothing is wrapped with this version, and no scroll bar is shown.
+			item.documentation = {
+				"kind": "markdown",
+				"value": "```csharp\r\nclass MyNamespaceNameWhichIsQuiteLong.SomeClassNameThatIsAlsoABitLongAndHasGenericArguments<TGenericArugment>\r\n```\r\n  \r\nThis is a really long documentation sentance\\.  It should be wrapped automatically\r\n```\r\nloooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooong\r\n```\r\n\\.  Thank you for reading\\."
+			};
+
+			
 		} else if (item.data === 2) {
-			item.detail = 'JavaScript details';
-			item.documentation = 'JavaScript documentation';
+			// This version is not wrapped either, but a scroll bar is shown.
+			item.detail = "class MyNamespaceNameWhichIsQuiteLong.SomeClassNameThatIsAlsoABitLongAndHasGenericArguments<TGenericArugment>";
+			item.documentation = {
+				"kind": "markdown",
+				"value": "```csharp\r\nclass MyNamespaceNameWhichIsQuiteLong.SomeClassNameThatIsAlsoABitLongAndHasGenericArguments<TGenericArugment>\r\n```\r\nThis is a really long documentation sentance\\.  It should be wrapped automatically\r\n```\r\nloooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooong\r\n```\r\n\\.  Thank you for reading\\."
+			};
 		}
 		return item;
 	}
