@@ -20,8 +20,19 @@ const legend = (function() {
 	return new vscode.SemanticTokensLegend(tokenTypesLegend, tokenModifiersLegend);
 })();
 
+let ready = false;
+
 export function activate(context: vscode.ExtensionContext) {
-	context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider({ language: 'semanticLanguage' }, new DocumentSemanticTokensProvider(), legend));
+	const provider = new DocumentSemanticTokensProvider();
+	context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider({ language: 'semanticLanguage' }, provider, legend));
+
+	const delay = 5000;
+	setTimeout(async () => {
+		ready = true;
+		await vscode.window.showInformationMessage('Semantic tokens are ready, you can now use tokens like [class.static] or [function.async]', { modal: true });
+		// Works - document is refreshed.
+		provider.eventEmitter.fire();
+	}, delay);
 }
 
 interface IParsedToken {
@@ -33,14 +44,23 @@ interface IParsedToken {
 }
 
 class DocumentSemanticTokensProvider implements vscode.DocumentSemanticTokensProvider {
+	public eventEmitter = new vscode.EventEmitter<void>();
+
 	async provideDocumentSemanticTokens(document: vscode.TextDocument, _token: vscode.CancellationToken): Promise<vscode.SemanticTokens> {
 		const allTokens = this._parseText(document.getText());
 		const builder = new vscode.SemanticTokensBuilder();
+
+		if (!ready) {
+			return builder.build();
+		}
+
 		allTokens.forEach((token) => {
 			builder.push(token.line, token.startCharacter, token.length, this._encodeTokenType(token.tokenType), this._encodeTokenModifiers(token.tokenModifiers));
 		});
 		return builder.build();
 	}
+
+	onDidChangeSemanticTokens = this.eventEmitter.event;
 
 	private _encodeTokenType(tokenType: string): number {
 		if (tokenTypes.has(tokenType)) {

@@ -17,7 +17,8 @@
 		"vscode": "^1.100.0"
 	},
 	"activationEvents": [
-		"onLanguage:plaintext"
+		"onLanguage:plaintext",
+		"onLanguage:semanticLanguage"
 	],
 	"main": "./client/out/extension",
 	"contributes": {
@@ -43,7 +44,37 @@
 					"description": "Traces the communication between VS Code and the language server."
 				}
 			}
-		}
+		},
+		"languages": [
+			{
+				"id": "semanticLanguage",
+				"extensions": [
+					".semanticLanguage"
+				]
+			}
+		],
+		"configurationDefaults": {
+			"[semanticLanguage]": {
+				"editor.semanticHighlighting.enabled": true,
+				"editor.semanticTokenColorCustomizations": {
+					"rules": {
+						"*.static": {
+							"foreground": "#ff0000",
+							"fontStyle": "bold"
+						},
+						"type": {
+							"foreground": "#00aa00"
+						}
+					}
+				}
+			}
+		},
+		"commands": [
+			{
+				"command": "languageServerExample.toggleSemanticTokensReadyAndRefresh",
+				"title": "Toggle Semantic Tokens Refresh"
+			}
+		]
 	},
 	"scripts": {
 		"vscode:prepublish": "npm run compile",
