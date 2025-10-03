@@ -16,12 +16,19 @@ import {
 	TextDocumentSyncKind,
 	InitializeResult,
 	DocumentDiagnosticReportKind,
-	type DocumentDiagnosticReport
+	type DocumentDiagnosticReport,
+	type WorkspaceDocumentDiagnosticReport
 } from 'vscode-languageserver/node';
 
 import {
 	TextDocument
 } from 'vscode-languageserver-textdocument';
+
+import { createHash } from 'crypto';
+import { readdir, readFile } from 'fs/promises';
+import { join } from 'path';
+import { URI } from 'vscode-uri';
+import { basename } from 'path';
 
 // Create a connection for the server, using Node's IPC as a transport.
 // Also include all preview / proposed LSP features.
@@ -32,7 +39,6 @@ const documents = new TextDocuments(TextDocument);
 
 let hasConfigurationCapability = false;
 let hasWorkspaceFolderCapability = false;
-let hasDiagnosticRelatedInformationCapability = false;
 
 connection.onInitialize((params: InitializeParams) => {
 	const capabilities = params.capabilities;
@@ -45,11 +51,6 @@ connection.onInitialize((params: InitializeParams) => {
 	hasWorkspaceFolderCapability = !!(
 		capabilities.workspace && !!capabilities.workspace.workspaceFolders
 	);
-	hasDiagnosticRelatedInformationCapability = !!(
-		capabilities.textDocument &&
-		capabilities.textDocument.publishDiagnostics &&
-		capabilities.textDocument.publishDiagnostics.relatedInformation
-	);
 
 	const result: InitializeResult = {
 		capabilities: {
@@ -60,7 +61,7 @@ connection.onInitialize((params: InitializeParams) => {
 			},
 			diagnosticProvider: {
 				interFileDependencies: false,
-				workspaceDiagnostics: false
+				workspaceDiagnostics: true
 			}
 		}
 	};
@@ -86,123 +87,116 @@ connection.onInitialized(() => {
 	}
 });
 
-// The example settings
-interface ExampleSettings {
-	maxNumberOfProblems: number;
-}
-
-// The global settings, used when the `workspace/configuration` request is not supported by the client.
-// Please note that this is not the case when using this server with the client provided in this example
-// but could happen with other clients.
-const defaultSettings: ExampleSettings = { maxNumberOfProblems: 1000 };
-let globalSettings: ExampleSettings = defaultSettings;
-
-// Cache the settings of all open documents
-const documentSettings = new Map<string, Thenable<ExampleSettings>>();
-
-connection.onDidChangeConfiguration(change => {
-	if (hasConfigurationCapability) {
-		// Reset all cached document settings
-		documentSettings.clear();
-	} else {
-		globalSettings = (
-			(change.settings.languageServerExample || defaultSettings)
-		);
-	}
-	// Refresh the diagnostics since the `maxNumberOfProblems` could have changed.
-	// We could optimize things here and re-fetch the setting first can compare it
-	// to the existing setting, but this is out of scope for this example.
-	connection.languages.diagnostics.refresh();
-});
-
-function getDocumentSettings(resource: string): Thenable<ExampleSettings> {
-	if (!hasConfigurationCapability) {
-		return Promise.resolve(globalSettings);
-	}
-	let result = documentSettings.get(resource);
-	if (!result) {
-		result = connection.workspace.getConfiguration({
-			scopeUri: resource,
-			section: 'languageServerExample'
-		});
-		documentSettings.set(resource, result);
-	}
-	return result;
-}
-
 // Only keep settings for open documents
-documents.onDidClose(e => {
-	documentSettings.delete(e.document.uri);
+documents.onDidClose(_e => {
 });
+
 
 
 connection.languages.diagnostics.on(async (params) => {
 	const document = documents.get(params.textDocument.uri);
-	if (document !== undefined) {
-		return {
-			kind: DocumentDiagnosticReportKind.Full,
-			items: await validateTextDocument(document)
-		} satisfies DocumentDiagnosticReport;
-	} else {
-		// We don't know the document. We can either try to read it from disk
-		// or we don't report problems for it.
-		return {
-			kind: DocumentDiagnosticReportKind.Full,
-			items: []
-		} satisfies DocumentDiagnosticReport;
+	const fileName = basename(URI.parse(params.textDocument.uri).fsPath);
+	const diagnostic: Diagnostic = {
+		severity: DiagnosticSeverity.Information,
+		range: {
+			start: { line: 0, character: 0 },
+			end: { line: 0, character: 1 }
+		},
+		message: `Document report ${fileName}`,
+		source: 'ex'
+	};
+
+	console.log(`Document report ${fileName}`);
+
+	return {
+		kind: DocumentDiagnosticReportKind.Full,
+		items: [diagnostic],
+		resultId: document?.version.toString()
+	} satisfies DocumentDiagnosticReport;
+});
+
+connection.languages.diagnostics.onWorkspace(async (_params, _token, _work, progress) => {
+	const workspaceDiagnostics: WorkspaceDocumentDiagnosticReport[] = [];
+
+	if (!progress) {
+		throw new Error("Progress reporter is required for workspace diagnostics.");
 	}
-});
 
-// The content of a text document has changed. This event is emitted
-// when the text document first opened or when its content has changed.
-documents.onDidChangeContent(change => {
-	validateTextDocument(change.document);
-});
+	const previousToResultId = new Map<string, string>();
+	for (const prev of _params.previousResultIds) {
+		previousToResultId.set(prev.uri, prev.value);
+	}
 
-async function validateTextDocument(textDocument: TextDocument): Promise<Diagnostic[]> {
-	// In this simple example we get the settings for every validate run.
-	const settings = await getDocumentSettings(textDocument.uri);
+	const folders = await connection.workspace.getWorkspaceFolders();
+	for(const folder of folders || []) {
+		const folderPath = URI.parse(folder.uri).fsPath;
+		const files = await readdir(folderPath, { recursive: true });
+		
+		for (const file of files) {
+			const fullPath = join(folderPath, file);
+			const fileUri = URI.file(fullPath).toString();
+			
+			// Check if file is currently open in the editor
+			const openDocument = documents.get(fileUri);
+			
+			if (!openDocument) {
+				const fileContent = await readFile(fullPath, 'utf8');
+				const fileHash = createHash('sha256').update(fileContent).digest('hex');
+				
+				const prevResultId = _params.previousResultIds.find(pr => pr.uri === fileUri)?.value;
+				if (prevResultId && fileHash) {
+					console.log(`Workspace report ${basename(file)} UNCHANGED`);
+					workspaceDiagnostics.push({
+						uri: fileUri,
+						version: null, // File not open, no version tracking
+						kind: DocumentDiagnosticReportKind.Unchanged,
+						resultId: prevResultId
+					});
+					
+				} else {
+					console.log(`Workspace report ${basename(file)} CHANGED`);
+					workspaceDiagnostics.push({
+						uri: fileUri,
+						version: null, // File not open, no version tracking
+						kind: DocumentDiagnosticReportKind.Full,
+						items: [{
+							severity: DiagnosticSeverity.Information,
+							range: {
+								start: { line: 0, character: 0 },
+								end: { line: 0, character: 1 }
+							},
 
-	// The validator creates diagnostics for all uppercase words length 2 and more
-	const text = textDocument.getText();
-	const pattern = /\b[A-Z]{2,}\b/g;
-	let m: RegExpExecArray | null;
-
-	let problems = 0;
-	const diagnostics: Diagnostic[] = [];
-	while ((m = pattern.exec(text)) && problems < settings.maxNumberOfProblems) {
-		problems++;
-		const diagnostic: Diagnostic = {
-			severity: DiagnosticSeverity.Warning,
-			range: {
-				start: textDocument.positionAt(m.index),
-				end: textDocument.positionAt(m.index + m[0].length)
-			},
-			message: `${m[0]} is all uppercase.`,
-			source: 'ex'
-		};
-		if (hasDiagnosticRelatedInformationCapability) {
-			diagnostic.relatedInformation = [
-				{
-					location: {
-						uri: textDocument.uri,
-						range: Object.assign({}, diagnostic.range)
-					},
-					message: 'Spelling matters'
-				},
-				{
-					location: {
-						uri: textDocument.uri,
-						range: Object.assign({}, diagnostic.range)
-					},
-					message: 'Particularly for names'
+							message: `Workspace report ${basename(file)}`,
+						}],
+						resultId: fileHash
+					});
 				}
-			];
+
+				
+			}
 		}
-		diagnostics.push(diagnostic);
 	}
-	return diagnostics;
-}
+
+	progress.report({ items: workspaceDiagnostics });
+
+	const waitForChanges = new Promise<void>((resolve) => {
+		documents.onDidChangeContent(() => {
+			resolve();
+		});
+		documents.onDidOpen(() => {
+			resolve();
+		});
+		documents.onDidClose(() => {
+			resolve();
+		});
+	});
+
+	await waitForChanges;
+	
+	return {
+		items: []
+	};
+});
 
 connection.onDidChangeWatchedFiles(_change => {
 	// Monitored files have change in VSCode
