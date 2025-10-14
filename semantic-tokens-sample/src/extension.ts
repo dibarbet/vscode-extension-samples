@@ -20,8 +20,16 @@ const legend = (function() {
 	return new vscode.SemanticTokensLegend(tokenTypesLegend, tokenModifiersLegend);
 })();
 
+let ready = false;
+
 export function activate(context: vscode.ExtensionContext) {
-	context.subscriptions.push(vscode.languages.registerDocumentSemanticTokensProvider({ language: 'semanticLanguage' }, new DocumentSemanticTokensProvider(), legend));
+	const provider = new DocumentRangeSemanticTokensProvider();
+	context.subscriptions.push(vscode.languages.registerDocumentRangeSemanticTokensProvider({ language: 'semanticLanguage' }, provider, legend));
+
+	context.subscriptions.push(vscode.commands.registerCommand('semanticTokensSample.refresh', () => {
+		ready = !ready;
+		provider.eventEmitter.fire();
+	}));
 }
 
 interface IParsedToken {
@@ -32,12 +40,27 @@ interface IParsedToken {
 	tokenModifiers: string[];
 }
 
-class DocumentSemanticTokensProvider implements vscode.DocumentSemanticTokensProvider {
-	async provideDocumentSemanticTokens(document: vscode.TextDocument, _token: vscode.CancellationToken): Promise<vscode.SemanticTokens> {
+class DocumentRangeSemanticTokensProvider implements vscode.DocumentRangeSemanticTokensProvider {
+	public eventEmitter = new vscode.EventEmitter<void>();
+
+	onDidChangeSemanticTokens = this.eventEmitter.event;
+
+	async provideDocumentRangeSemanticTokens(document: vscode.TextDocument, range: vscode.Range, _token: vscode.CancellationToken): Promise<vscode.SemanticTokens> {
 		const allTokens = this._parseText(document.getText());
 		const builder = new vscode.SemanticTokensBuilder();
+
 		allTokens.forEach((token) => {
-			builder.push(token.line, token.startCharacter, token.length, this._encodeTokenType(token.tokenType), this._encodeTokenModifiers(token.tokenModifiers));
+			if (range.contains(new vscode.Position(token.line, token.startCharacter))) {
+				if (!ready) {
+					token.tokenType = 'comment';
+				}
+
+				builder.push(token.line, token.startCharacter, token.length, this._encodeTokenType(token.tokenType), this._encodeTokenModifiers(token.tokenModifiers));
+			}
+			else
+			{
+				console.log(`Token at line ${token.line} is outside the requested range.`);
+			}
 		});
 		return builder.build();
 	}

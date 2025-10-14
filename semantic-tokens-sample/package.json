@@ -28,6 +28,12 @@
 					".semanticLanguage"
 				]
 			}
+		],
+		"commands": [
+			{
+				"command": "semanticTokensSample.refresh",
+				"title": "Refresh Semantic Tokens"
+			}
 		]
 	},
 	"scripts": {
