@@ -1,0 +1,7 @@
+{
+	"filesystemWatcherStress.watcherCount": 1600,
+	"filesystemWatcherStress.autoStart": true,
+	"files.watcherExclude": {
+		"**/artifacts/**": false
+	}
+}

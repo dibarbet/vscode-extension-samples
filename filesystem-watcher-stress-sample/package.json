@@ -1,0 +1,72 @@
+{
+	"name": "filesystem-watcher-stress-sample",
+	"displayName": "File System Watcher Stress Sample",
+	"description": "Reproduces extension host load from many nonmatching RelativePattern file system watchers",
+	"version": "0.0.1",
+	"publisher": "vscode-samples",
+	"private": true,
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/Microsoft/vscode-extension-samples"
+	},
+	"engines": {
+		"vscode": "^1.74.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"activationEvents": [
+		"workspaceContains:.watcher-stress-fixture"
+	],
+	"main": "./out/extension.js",
+	"contributes": {
+		"commands": [
+			{
+				"command": "filesystemWatcherStress.start",
+				"title": "Watcher Stress: Start Watchers"
+			},
+			{
+				"command": "filesystemWatcherStress.stop",
+				"title": "Watcher Stress: Stop Watchers"
+			},
+			{
+				"command": "filesystemWatcherStress.showReport",
+				"title": "Watcher Stress: Show Report"
+			}
+		],
+		"configuration": {
+			"title": "File System Watcher Stress",
+			"properties": {
+				"filesystemWatcherStress.autoStart": {
+					"type": "boolean",
+					"default": false,
+					"description": "Start the configured watchers automatically when the extension activates."
+				},
+				"filesystemWatcherStress.watcherCount": {
+					"type": "number",
+					"default": 800,
+					"minimum": 0,
+					"maximum": 1600,
+					"description": "Number of nonmatching RelativePattern watchers to create. Use 0 as the control."
+				}
+			}
+		}
+	},
+	"scripts": {
+		"vscode:prepublish": "npm run compile",
+		"compile": "tsc -p ./",
+		"lint": "eslint \"src/**/*.ts\"",
+		"watch": "tsc -watch -p ./",
+		"setup": "node ./scripts/setup.js",
+		"burst": "node ./scripts/burst.js"
+	},
+	"devDependencies": {
+		"@types/node": "^16.18.34",
+		"@types/vscode": "^1.74.0",
+		"@typescript-eslint/eslint-plugin": "^5.42.0",
+		"@typescript-eslint/parser": "^5.42.0",
+		"eslint": "^8.26.0",
+		"typescript": "^5.1.3"
+	}
+}

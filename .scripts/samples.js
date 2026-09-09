@@ -83,6 +83,13 @@ const samples = [
     contributions: []
   },
   {
+    description: 'File System Watcher Stress Sample',
+    path: 'filesystem-watcher-stress-sample',
+    guide: null,
+    apis: ['workspace.createFileSystemWatcher', 'RelativePattern', 'window.createStatusBarItem', 'window.createOutputChannel'],
+    contributions: ['commands', 'configuration']
+  },
+  {
     description: 'Editor Decorator Sample',
     path: 'decorator-sample',
     guide: null,
